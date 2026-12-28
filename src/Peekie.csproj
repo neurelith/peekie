@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Builds against the .NET Framework that ships inside Windows, so nothing is downloaded and nothing has to be installed. -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>Peekie</AssemblyName>
+    <RootNamespace>Peekie</RootNamespace>
+    <LangVersion>11</LangVersion>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>peekie.ico</ApplicationIcon>
+    <Version>2.0.0</Version>
+    <Product>Peekie</Product>
+    <Company>Neurelith</Company>
+    <Copyright>MIT License, Neurelith</Copyright>
+    <AssemblyTitle>Peekie</AssemblyTitle>
+    <DebugType>none</DebugType>
+    <Optimize>true</Optimize>
+    <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+    <AutomaticallyUseReferenceAssemblyPackages>false</AutomaticallyUseReferenceAssemblyPackages>
+    <InBox>$(WINDIR)\Microsoft.NET\Framework64\v4.0.30319</InBox>
+    <FrameworkPathOverride>$(InBox)</FrameworkPathOverride>
+    <NoWarn>$(NoWarn);MSB3644;MSB3270;CS0649;CS0169</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="mscorlib;System;System.Core;System.Xaml;System.Xml;System.Xml.Linq;System.IO.Compression;System.Runtime.Serialization" />
+    <Reference Include="$(InBox)\WPF\WindowsBase.dll;$(InBox)\WPF\PresentationCore.dll;$(InBox)\WPF\PresentationFramework.dll" Private="false" />
+    <Reference Include="$(InBox)\System.Runtime.dll;$(InBox)\System.Runtime.InteropServices.WindowsRuntime.dll;$(InBox)\System.Threading.Tasks.dll;$(InBox)\System.Runtime.WindowsRuntime.dll" Private="false" />
+    <Reference Include="$(WINDIR)\System32\WinMetadata\Windows.Foundation.winmd;$(WINDIR)\System32\WinMetadata\Windows.Storage.winmd;$(WINDIR)\System32\WinMetadata\Windows.Data.winmd;$(WINDIR)\System32\WinMetadata\Windows.Graphics.winmd;$(WINDIR)\System32\WinMetadata\Windows.UI.winmd" Private="false" />
+  </ItemGroup>
+</Project>
