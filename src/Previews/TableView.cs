@@ -102,6 +102,12 @@ internal sealed class TableView : Scroller
         }
     }
 
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        Cursor = _tabs.Length > 1 && _tabRects.Any(r => r.Contains(e.GetPosition(this))) ? Cursors.Hand : null;
+        base.OnMouseMove(e);
+    }
+
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
         int i = _tabRects.FindIndex(r => r.Contains(e.GetPosition(this)));

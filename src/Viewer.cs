@@ -82,6 +82,7 @@ internal sealed class Viewer : Window
         page.Children.Add(bar); page.Children.Add(_stage); page.Children.Add(_footer);
         Content = new Border { BorderBrush = Theme.Line, BorderThickness = new Thickness(1), Child = page };
         _footer.Jump = i => { if (i >= 0 && i < _files.Count) Open(_files[i], _from); };
+        _footer.Act = OnFooterAction;
         _rest.Tick += (_, _) => Idle();
     }
 
@@ -91,6 +92,7 @@ internal sealed class Viewer : Window
     {
         var b = Label(Theme.Bold, 13, Theme.Text);
         b.Text = text; b.Padding = new Thickness(14, 13, 14, 13); b.Background = Theme.Back; b.VerticalAlignment = VerticalAlignment.Stretch;
+        b.Cursor = Cursors.Hand;
         b.MouseEnter += (_, _) => { b.Background = Theme.Accent; b.Foreground = Theme.OnAccent; };
         b.MouseLeave += (_, _) => { b.Background = Theme.Back; b.Foreground = Theme.Text; };
         b.MouseLeftButtonDown += (_, e) => { e.Handled = true; act(); };
@@ -219,7 +221,7 @@ internal sealed class Viewer : Window
         Task.Run(() =>
         {
             var list = new List<string>();
-            try { foreach (var f in new DirectoryInfo(folder).EnumerateFileSystemInfos()) if ((f.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0) list.Add(f.FullName); }
+            try { foreach (var f in new DirectoryInfo(folder).EnumerateFileSystemInfos()) if ((f.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0 || string.Equals(f.FullName, path, StringComparison.OrdinalIgnoreCase)) list.Add(f.FullName); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             list.Sort(Native.StrCmpLogicalW);
             Dispatcher.BeginInvoke(new Action(() => { if (turn != _turn || !IsVisible) return; _files = list; _at = Find(_path); Refresh(); Preload(); }));
@@ -272,6 +274,33 @@ internal sealed class Viewer : Window
 
     // ---- keys ----
 
+    private void OnFooterAction(string id, bool alt)
+    {
+        switch (id)
+        {
+            case "close": Rest(); break;
+            case "prev": Next(-1); break;
+            case "next": Next(1); break;
+            case "open": OpenOutside(); break;
+            case "w": _view?.Press(Key.W, ModifierKeys.None); break;
+            case "t": _view?.Press(Key.T, ModifierKeys.None); break;
+            case "ctrl a": _view?.Press(Key.A, ModifierKeys.Control); break;
+            case "tab": _view?.Press(Key.Tab, alt ? ModifierKeys.Shift : ModifierKeys.None); break;
+            case "k": _view?.Press(Key.K, ModifierKeys.None); break;
+            case "m": _view?.Press(Key.M, ModifierKeys.None); break;
+            case "0": _view?.Press(Key.D0, ModifierKeys.None); break;
+            case "pgdn": _view?.Press(alt ? Key.PageUp : Key.PageDown, ModifierKeys.None); break;
+            case "zoom": _view?.Press(alt ? Key.Subtract : Key.Add, ModifierKeys.None); break;
+        }
+    }
+
+    protected override void OnPreviewMouseDown(MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.XButton1) { Next(-1); e.Handled = true; }
+        else if (e.ChangedButton == MouseButton.XButton2) { Next(1); e.Handled = true; }
+        base.OnPreviewMouseDown(e);
+    }
+
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         ModifierKeys mod = Keyboard.Modifiers;
@@ -301,14 +330,17 @@ internal sealed class Viewer : Window
     }
 }
 
-/// <summary>The bottom bar: where you are in the folder, and the keys drawn as keys.</summary>
+/// <summary>The bottom bar: where you are in the folder, and the keys drawn as clickable keys.</summary>
 internal sealed class Footer : FrameworkElement
 {
     public const double Tall = 38;
     public Action<int> Jump;
+    public Action<string, bool> Act;
+    private readonly List<(Rect Box, string Id)> _hits = new List<(Rect, string)>();
     private string[] _keys = new string[0];
-    private int _at, _count;
+    private int _at, _count, _hoverStrip = -1, _hoverHit = -1;
     private string _say;
+    private Point? _mouse;
     private DispatcherTimer _quiet;
 
     public Footer() { Height = Tall; }
@@ -324,6 +356,7 @@ internal sealed class Footer : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         double w = ActualWidth;
+        _hits.Clear();
         dc.DrawRectangle(Theme.Back, null, new Rect(0, 0, w, Tall));
         Theme.Box(dc, Theme.Line, 0, 3, w, 1);
         if (_at >= 0 && _count > 1)
@@ -331,6 +364,7 @@ internal sealed class Footer : FrameworkElement
             // One step for every file. The lit one is yours.
             double step = w / _count, len = Math.Max(6, step);
             if (step >= 5) for (int i = 1; i < _count; i++) Theme.Box(dc, Theme.Line, i * step, 0, 1, 4);
+            if (_hoverStrip >= 0 && _hoverStrip != _at) Theme.Box(dc, Theme.Dim, Math.Min(_hoverStrip * step, w - len), 0, len, 4);
             Theme.Box(dc, Theme.Accent, Math.Min(_at * step, w - len), 0, len, 4);
         }
 
@@ -340,21 +374,68 @@ internal sealed class Footer : FrameworkElement
         double end = w - p.Width - 32, x = 16;
         if (_say != null) { var s = Theme.Write(_say, Theme.Bold, 12.5, Theme.OnAccent); Theme.Box(dc, Theme.Accent, x, 11, s.Width + 16, 20); dc.DrawText(s, new Point(x + 8, 12)); return; }
 
-        var all = new List<string> { "space", "close" };
-        if (_count > 1) all.AddRange(new[] { "← →", "next" });
-        all.AddRange(_keys); all.AddRange(new[] { "enter", "open" });
-        for (int i = 0; i + 1 < all.Count; i += 2)
+        var all = new List<(string Key, string Label, string Id, double Gap)> { ("space", "close", "close", 20) };
+        if (_count > 1) { all.Add(("←", "prev", "prev", 14)); all.Add(("→", "next", "next", 20)); }
+        for (int i = 0; i + 1 < _keys.Length; i += 2) all.Add((_keys[i], _keys[i + 1], _keys[i + 1] == "zoom" ? "zoom" : _keys[i], 20));
+        all.Add(("enter", "open", "open", 20));
+
+        foreach (var item in all)
         {
-            var k = Theme.Write(all[i], Theme.Mono, 11.5, Theme.Text); var t = Theme.Write(all[i + 1], Theme.Sans, 12.5, Theme.Dim);
-            double kw = k.Width + 14;
+            var k = Theme.Write(item.Key, Theme.Mono, 11.5, Theme.Text);
+            var t = Theme.Write(item.Label, Theme.Sans, 12.5, Theme.Dim);
+            double kw = Math.Max(22, k.Width + 14);
             if (x + kw + t.Width + 8 > end) break;
-            Theme.Box(dc, Theme.Line, x, 11, kw, 20); Theme.Box(dc, Theme.Soft, x + 1, 12, kw - 2, 16); // a key seen from the front: flat top, thicker foot
-            dc.DrawText(k, new Point(x + 7, 12.5)); dc.DrawText(t, new Point(x + kw + 7, 12));
-            x += kw + t.Width + 24;
+            var hit = new Rect(x - 3, 9, kw + 7 + t.Width + 6, Tall - 9);
+            _hits.Add((hit, item.Id));
+            bool hot = _mouse is Point mp && mp.Y >= 9 && hit.Contains(mp);
+            if (hot)
+            {
+                Theme.Box(dc, Theme.Accent, x, 11, kw, 20);
+                k = Theme.Write(item.Key, Theme.Mono, 11.5, Theme.OnAccent);
+                t = Theme.Write(item.Label, Theme.Sans, 12.5, Theme.Text);
+            }
+            else
+            {
+                Theme.Box(dc, Theme.Line, x, 11, kw, 20);
+                Theme.Box(dc, Theme.Soft, x + 1, 12, kw - 2, 16); // a key seen from the front: flat top, thicker foot
+            }
+            dc.DrawText(k, new Point(x + (kw - k.Width) / 2, 12.5));
+            dc.DrawText(t, new Point(x + kw + 7, 12));
+            x += kw + 7 + t.Width + item.Gap;
         }
     }
 
-    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) { Point p = e.GetPosition(this); if (_count > 1 && p.Y < 9) Jump((int)(p.X / ActualWidth * _count)); }
+    private int StripAt(double x) => Math.Max(0, Math.Min(_count - 1, (int)(x / Math.Max(1, ActualWidth) * _count)));
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        Point p = e.GetPosition(this);
+        _mouse = p;
+        int strip = _count > 1 && p.Y < 9 ? StripAt(p.X) : -1;
+        int hit = strip >= 0 ? -1 : _hits.FindIndex(h => h.Box.Contains(p));
+        Cursor = strip >= 0 || hit >= 0 ? Cursors.Hand : null;
+        if (strip != _hoverStrip || hit != _hoverHit) { _hoverStrip = strip; _hoverHit = hit; InvalidateVisual(); }
+    }
+
+    protected override void OnMouseLeave(MouseEventArgs e)
+    {
+        _mouse = null; Cursor = null;
+        if (_hoverStrip != -1 || _hoverHit != -1) { _hoverStrip = _hoverHit = -1; InvalidateVisual(); }
+    }
+
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        Point p = e.GetPosition(this);
+        if (_count > 1 && p.Y < 9) { Jump(StripAt(p.X)); e.Handled = true; return; }
+        int hit = _hits.FindIndex(h => h.Box.Contains(p));
+        if (hit >= 0) { Act?.Invoke(_hits[hit].Id, false); e.Handled = true; }
+    }
+
+    protected override void OnMouseRightButtonDown(MouseButtonEventArgs e)
+    {
+        int hit = _hits.FindIndex(h => h.Box.Contains(e.GetPosition(this)));
+        if (hit >= 0 && _hits[hit].Id is "zoom" or "pgdn" or "tab") { Act?.Invoke(_hits[hit].Id, true); e.Handled = true; }
+    }
 }
 
 /// <summary>A short line in the middle of an empty window.</summary>

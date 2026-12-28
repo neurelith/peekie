@@ -30,7 +30,7 @@ internal sealed class TextView : Scroller
     {
         _lines = lines; _lang = lang; _state = new byte[lines.Length];
         _wrap = wrap || lines.Any(l => l.Length > 2000);
-        Keys = new[] { "w", "wrap" };
+        Keys = new[] { "w", _wrap ? "no wrap" : "wrap" };
         Meta = Theme.Count(lines.Length, "line") + "  " + Theme.Bytes(bytes);
         int longest = Math.Min(110, lines.Length == 0 ? 0 : lines.Max(l => l.Length)), rows = 0;
         foreach (string l in lines) { rows += 1 + (_wrap ? l.Length / 110 : 0); if (rows > 40) break; }
@@ -220,7 +220,7 @@ internal sealed class TextView : Scroller
 
     public override bool Press(Key key, ModifierKeys mod)
     {
-        if (key == Key.W && mod == ModifierKeys.None) { _wrap = !_wrap; Reflow(); ScrollTo(0, Y); return true; }
+        if (key == Key.W && mod == ModifierKeys.None) { _wrap = !_wrap; Keys = new[] { "w", _wrap ? "no wrap" : "wrap" }; Reflow(); ScrollTo(0, Y); Changed(); return true; }
         if (key == Key.A && mod == ModifierKeys.Control && _lines.Length > 0) { _aLine = _aCol = 0; _bLine = _lines.Length - 1; _bCol = _lines[_bLine].Length; InvalidateVisual(); return true; }
         return base.Press(key, mod);
     }

@@ -46,7 +46,7 @@ If you have version 1, just run the new file. It closes the old one, and takes i
 | <kbd>Tab</kbd> | Next sheet in an Excel file |
 | <kbd>K</kbd> <kbd>J</kbd> <kbd>L</kbd> <kbd>M</kbd> | Pause, back 10 seconds, forward 10 seconds, mute |
 
-The strip above the keys at the bottom of the window is your folder. Every step is a file and the green one is yours. Click anywhere on it to jump.
+The strip above the keys at the bottom of the window is your folder. Every step is a file and the green one is yours. Click anywhere on it to jump, or click any of the keys below it.
 
 Space still types a space when you rename a file, search, or write in the address bar.
 
